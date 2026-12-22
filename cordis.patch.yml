@@ -1,0 +1,4 @@
+- insert:
+    - id: sidekey-navigation
+      name: '@local/dsh-sidekey-navigation'
+      config: {}

@@ -1,0 +1,58 @@
+{
+  "name": "@local/dsh-sidekey-navigation",
+  "version": "0.3.0",
+  "description": "Window-local back/forward navigation for DSH Desktop using standard mouse side buttons.",
+  "type": "module",
+  "license": "MIT",
+  "author": "No-name0719",
+  "homepage": "https://github.com/No-name0719/dsh-sidekey-navigation#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/No-name0719/dsh-sidekey-navigation.git"
+  },
+  "bugs": {
+    "url": "https://github.com/No-name0719/dsh-sidekey-navigation/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "mouse",
+    "navigation",
+    "side-buttons"
+  ],
+  "engines": {
+    "dsh": "^0.3.0-rc.2"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "check": "node --check client.js"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  }
+}
