@@ -350,6 +350,7 @@ function matchLabel(labels, wanted) {
 }
 
 const CURRENT_VALUES = new Set(['page', 'true', 'step', 'location'])
+const CONVERSATION_VIEWS = 'conversation.views'
 
 /**
  * Explicit "this control is the current choice" state.
@@ -381,13 +382,22 @@ function routesEquivalent(previous, next, isSkeletonUnique) {
   if (JSON.stringify(sortDeep(previous.pluginView ?? null)) !== JSON.stringify(sortDeep(next.pluginView ?? null))) return false
   const left = previous.tabs ?? {}
   const right = next.tabs ?? {}
-  const keys = new Set([...Object.keys(left), ...Object.keys(right)])
-  for (const key of keys) {
-    if (!Object.hasOwn(left, key) || !Object.hasOwn(right, key)) return false
-    if (left[key] === right[key]) continue
-    const value = skeleton(left[key])
-    if (value === '' || value !== skeleton(right[key])) return false
-    if (isSkeletonUnique(key, value) !== true) return false
+  const leftKeys = Object.keys(left)
+  const rightKeys = Object.keys(right)
+  // An unsent blank Session hides its header view tabs; the first delivery
+  // shows the view row for the very same Session. That is one location.
+  const blankToActive = previous.panelId === 'conversation' && previous.sessionId !== undefined
+    && ((leftKeys.length === 0 && rightKeys.length === 1 && rightKeys[0] === CONVERSATION_VIEWS)
+      || (rightKeys.length === 0 && leftKeys.length === 1 && leftKeys[0] === CONVERSATION_VIEWS))
+  if (!blankToActive) {
+    const keys = new Set([...leftKeys, ...rightKeys])
+    for (const key of keys) {
+      if (!Object.hasOwn(left, key) || !Object.hasOwn(right, key)) return false
+      if (left[key] === right[key]) continue
+      const value = skeleton(left[key])
+      if (value === '' || value !== skeleton(right[key])) return false
+      if (isSkeletonUnique(key, value) !== true) return false
+    }
   }
   return JSON.stringify(sortDeep(previous.surfaces ?? {})) === JSON.stringify(sortDeep(next.surfaces ?? {}))
 }
@@ -408,7 +418,7 @@ const TABLIST_MARKER = 'data-sidekey-tablist'
 const IGNORE_SELECTOR = 'iframe, webview, .xterm'
 const MODAL_SELECTOR = 'dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]'
 const PEER_SELECTOR = 'button, a[href], [role="button"], [role="tab"], [role="option"], [role="radio"], [role="menuitemradio"]'
-const GROUP_ATTRIBUTES = new Set(['aria-selected', 'aria-current', 'aria-pressed', 'aria-checked', 'data-state', 'data-active', 'hidden', 'data-global-panel'])
+const GROUP_ATTRIBUTES = new Set(['aria-selected', 'aria-current', 'aria-pressed', 'aria-checked', 'data-state', 'data-active', 'hidden', 'data-global-panel', 'data-conversation-session'])
 const MAX_PEER_LABEL = 24
 const GROUP_WALK_DEPTH = 4
 const MIN_EXPOSED_PEERS = 2
@@ -576,6 +586,26 @@ function createSidekeyRuntime(ctx, React, overrides = {}) {
   function visibleTabs(tablist) {
     if (!tablist) return []
     return Array.from(tablist.querySelectorAll('[role="tab"]')).filter(isVisible)
+  }
+
+  /**
+   * The main conversation content names its Session even while an unsent blank
+   * Session hides the header chrome and with it the header Session probe.
+   */
+  function renderedSessionId() {
+    for (const content of Array.from(doc.querySelectorAll('[data-conversation-content]'))) {
+      const variant = content.getAttribute('data-conversation-variant')
+      if (variant !== null && variant !== 'main') continue
+      if (!isVisible(content)) continue
+      const id = content.getAttribute('data-conversation-session')
+      if (typeof id === 'string' && id.length > 0) return id
+    }
+    return undefined
+  }
+
+  /** The rendered conversation leads: its Session probe effect can lag behind a commit. */
+  function conversationSessionId() {
+    return renderedSessionId() ?? (typeof state.sessionId === 'string' && state.sessionId.length > 0 ? state.sessionId : undefined)
   }
 
   function selectedLabel(tablist) {
@@ -1018,7 +1048,7 @@ function createSidekeyRuntime(ctx, React, overrides = {}) {
     const panelId = activePanelId()
     let route
     if (panelId === 'conversation') {
-      const sessionId = state.sessionId
+      const sessionId = conversationSessionId()
       if (!sessionId) return null
       const tablist = conversationTablist()
       const visible = tablist && isVisible(tablist) ? selectedLabel(tablist) : undefined
@@ -1028,7 +1058,7 @@ function createSidekeyRuntime(ctx, React, overrides = {}) {
       } else if (tablist && isVisible(tablist)) {
         if (probe && (!state.activeView || state.viewSession !== sessionId)) {
           const folded = await probeFoldedConversationView()
-          if (state.sessionId !== sessionId || activePanelId() !== 'conversation') return null
+          if (conversationSessionId() !== sessionId || activePanelId() !== 'conversation') return null
           state.activeView = folded
           state.viewSession = sessionId
         } else if (!state.activeView || state.viewSession !== sessionId) {
@@ -1413,11 +1443,11 @@ function createSidekeyRuntime(ctx, React, overrides = {}) {
         if (typeof route.sessionId !== 'string' || route.sessionId.length === 0) return false
         const workspace = getWorkspace()
         if (!workspace) return false
-        if (activePanelId() !== 'conversation' || state.sessionId !== route.sessionId) {
+        if (activePanelId() !== 'conversation' || conversationSessionId() !== route.sessionId) {
           workspace.openSession(route.sessionId)
         }
         const sessionReady = await waitForValue(
-          () => activePanelId() === 'conversation' && state.sessionId === route.sessionId ? true : undefined,
+          () => activePanelId() === 'conversation' && conversationSessionId() === route.sessionId ? true : undefined,
           signal,
           waitMs,
         )
@@ -1640,6 +1670,9 @@ function createSidekeyRuntime(ctx, React, overrides = {}) {
       const target = record.target
       if (!target || target.nodeType !== 1) return false
       if (target.matches('[data-global-panel]')) return true
+      if (record.attributeName === 'data-conversation-session') {
+        return Boolean(target.hasAttribute?.('data-conversation-content'))
+      }
       if (!GROUP_ATTRIBUTES.has(record.attributeName)) return false
       if (record.attributeName === 'hidden') {
         return Boolean(target.closest?.('[role="tablist"], [data-global-panel]')) || Boolean(target.querySelector?.('[role="tablist"]'))
@@ -1648,8 +1681,8 @@ function createSidekeyRuntime(ctx, React, overrides = {}) {
     }
     for (const node of [...record.addedNodes, ...record.removedNodes]) {
       if (node.nodeType !== 1) continue
-      if (node.matches?.('[role="tablist"], [role="tab"], [data-global-panel]')) return true
-      if (node.querySelector?.('[role="tablist"], [role="tab"], [data-global-panel], button, a[href]')) return true
+      if (node.matches?.('[role="tablist"], [role="tab"], [data-global-panel], [data-conversation-content]')) return true
+      if (node.querySelector?.('[role="tablist"], [role="tab"], [data-global-panel], [data-conversation-content], button, a[href]')) return true
       if (node.closest?.('[data-global-panel]') && node.matches?.(PEER_SELECTOR)) return true
     }
     return false
@@ -1728,7 +1761,7 @@ function createSidekeyRuntime(ctx, React, overrides = {}) {
         route: entry.route,
       })),
       lastComputed: state.lastComputed ? cloneRoute(state.lastComputed) : null,
-      sessionId: state.sessionId ?? null,
+      sessionId: conversationSessionId() ?? null,
       activeView: state.activeView ?? null,
       surfaces: [...surfaces.keys()],
       diagnostics: {

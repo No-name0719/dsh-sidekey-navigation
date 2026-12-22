@@ -99,6 +99,7 @@ export function matchLabel(labels, wanted) {
 }
 
 const CURRENT_VALUES = new Set(['page', 'true', 'step', 'location'])
+const CONVERSATION_VIEWS = 'conversation.views'
 
 /**
  * Explicit "this control is the current choice" state.
@@ -130,13 +131,22 @@ export function routesEquivalent(previous, next, isSkeletonUnique) {
   if (JSON.stringify(sortDeep(previous.pluginView ?? null)) !== JSON.stringify(sortDeep(next.pluginView ?? null))) return false
   const left = previous.tabs ?? {}
   const right = next.tabs ?? {}
-  const keys = new Set([...Object.keys(left), ...Object.keys(right)])
-  for (const key of keys) {
-    if (!Object.hasOwn(left, key) || !Object.hasOwn(right, key)) return false
-    if (left[key] === right[key]) continue
-    const value = skeleton(left[key])
-    if (value === '' || value !== skeleton(right[key])) return false
-    if (isSkeletonUnique(key, value) !== true) return false
+  const leftKeys = Object.keys(left)
+  const rightKeys = Object.keys(right)
+  // An unsent blank Session hides its header view tabs; the first delivery
+  // shows the view row for the very same Session. That is one location.
+  const blankToActive = previous.panelId === 'conversation' && previous.sessionId !== undefined
+    && ((leftKeys.length === 0 && rightKeys.length === 1 && rightKeys[0] === CONVERSATION_VIEWS)
+      || (rightKeys.length === 0 && leftKeys.length === 1 && leftKeys[0] === CONVERSATION_VIEWS))
+  if (!blankToActive) {
+    const keys = new Set([...leftKeys, ...rightKeys])
+    for (const key of keys) {
+      if (!Object.hasOwn(left, key) || !Object.hasOwn(right, key)) return false
+      if (left[key] === right[key]) continue
+      const value = skeleton(left[key])
+      if (value === '' || value !== skeleton(right[key])) return false
+      if (isSkeletonUnique(key, value) !== true) return false
+    }
   }
   return JSON.stringify(sortDeep(previous.surfaces ?? {})) === JSON.stringify(sortDeep(next.surfaces ?? {}))
 }

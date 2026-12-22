@@ -116,3 +116,34 @@ test('a plugin page view takes part in route equivalence', () => {
     false,
   )
 })
+
+test('a blank session and its first delivered view row are the same location', () => {
+  const blank = { panelId: 'conversation', sessionId: 's1' }
+  const active = { panelId: 'conversation', sessionId: 's1', tabs: { 'conversation.views': '对话' } }
+  assert.equal(routesEquivalent(blank, active, () => true), true)
+  assert.equal(routesEquivalent(active, blank, () => true), true)
+  assert.equal(
+    routesEquivalent(blank, { ...active, sessionId: 's2' }, () => true),
+    false,
+    'another session is another location',
+  )
+  assert.equal(
+    routesEquivalent({ panelId: 'market' }, { panelId: 'market', tabs: { 'conversation.views': '对话' } }, () => true),
+    false,
+    'the missing view row is only waived for a conversation',
+  )
+  assert.equal(
+    routesEquivalent(
+      blank,
+      { ...active, tabs: { ...active.tabs, 'panel:conversation:row': '其他' } },
+      () => true,
+    ),
+    false,
+    'other tab rows still have to match',
+  )
+  assert.equal(
+    routesEquivalent(blank, { ...active, surfaces: { workbench: { page: 'x' } } }, () => true),
+    false,
+    'surfaces still have to match',
+  )
+})
