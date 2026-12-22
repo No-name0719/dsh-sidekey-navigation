@@ -41,6 +41,7 @@ dsh plugin --profile desktop add github:No-name0719/dsh-sidekey-navigation
 
 - 鼠标侧键后退（DOM `button === 3`）和前进（DOM `button === 4`）。
 - 左侧功能区的主面板之间前进、后退，包括插件提供的主面板。
+- Plugins 页里的“更多”列表、组合包详情、官方插件详情和组件行配置页各算一个位置：从列表点进具体插件后，按后退回到原来的列表（包括“更多”和贡献标签里的列表），按前进重新打开该详情。
 - 在会话之间前进、后退，并恢复该会话当时选中的会话视图。
 - 在会话上方视图中前进、后退；插件贡献到同一视图栏的标签同样适用。
 - 在功能面板里的标签行之间前进、后退，包括已安装插件面板里的标签行；同一面板里的多个标签行会同时记录。
@@ -92,8 +93,9 @@ window.__dshSidekeyHistory.probeControl('今天')  // 按钮文字：按在这�
 - 标签行的位置键由这一行自己的文字生成（忽略计数和顺序），其他行出现或消失不会改变它；文字相同的行按先后顺序区分。行自己的文字变了，恢复会改为按标签文字在面板内唯一匹配；找不到就跳过该条记录。
 - “页面自行变化”按“自上次记录以来没有新的用户输入，且在 2.5 秒内”判断。没有用户输入而超过 2.5 秒才出现的新标签行，会被记成一条新记录。
 - 右侧栏、设置浮层、弹窗及嵌入的网页/终端内部不作为独立历史位置。
+- Plugins 页里由 `plugins.tab` 贡献者自行绘制的子页面没有可用的打开入口：从这样的页面按后退会离开它回到所属标签的列表，前进会跳过这条记录。组合包、官方插件和组件行详情页由 `pluginNavigation` 的公开方法恢复，不模拟点击卡片。
 - 阻塞式对话框打开时消费侧键但不导航。
-- 标签适配依赖 DSH `0.3.0-rc.2` 的 `role="tab"`、`aria-selected`、`[data-conversation-tabs]`、`[data-global-panel]` 与菜单 `aria-current="page"`，在 `0.3.0-rc.4` 上重新验证过标签行读取。升版后需要重新验证。
+- 标签适配依赖 DSH `0.3.0-rc.2` 的 `role="tab"`、`aria-selected`、`[data-conversation-tabs]`、`[data-global-panel]` 与菜单 `aria-current="page"`，在 `0.3.0-rc.4` 上重新验证过标签行读取。Plugins 页详情适配依赖 `0.3.0-rc.4` 的 `[data-plugin-panel]`、`[data-plugin-detail]`、`[data-plugin-item-detail]`、`[data-plugin-row-detail]`、`[data-plugin-group="more"]`、`[data-plugin-rows]` 与 `pluginNavigation` 服务（`openList`、`openBundle`、`openItem`）；升版后需要重新验证。
 - 不记录滚动、搜索词、计数、草稿、弹窗、主题/语言、消息流或重命名。筛选行如果本身就是一行可选项（例如分类胶囊），会按标签行记录。
 
 ## 可选 surface 接口

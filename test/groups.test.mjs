@@ -97,3 +97,22 @@ test('surface coordinates take part in route equivalence regardless of key order
   assert.equal(routesEquivalent(previous, { panelId: 'p', surfaces: { a: { x: 1, y: 3 } } }, () => true), false)
   assert.equal(routesEquivalent({ panelId: 'p' }, { panelId: 'p', surfaces: { a: {} } }, () => true), false)
 })
+
+test('a plugin page view takes part in route equivalence', () => {
+  const list = { panelId: 'plugins', pluginView: { kind: 'list' } }
+  assert.equal(routesEquivalent(list, { panelId: 'plugins', pluginView: { kind: 'list' } }, () => true), true)
+  assert.equal(routesEquivalent(list, { panelId: 'plugins', pluginView: { kind: 'more' } }, () => true), false)
+  assert.equal(
+    routesEquivalent(
+      { panelId: 'plugins', pluginView: { kind: 'bundle', name: 'alpha' } },
+      { panelId: 'plugins', pluginView: { kind: 'bundle', name: 'beta' } },
+      () => true,
+    ),
+    false,
+  )
+  assert.equal(routesEquivalent(list, { panelId: 'plugins' }, () => true), false)
+  assert.equal(
+    routesEquivalent({ panelId: 'plugins' }, { panelId: 'plugins', pluginView: { kind: 'list' } }, () => true),
+    false,
+  )
+})

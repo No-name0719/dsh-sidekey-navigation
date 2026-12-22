@@ -13,6 +13,7 @@ const MAX_PEER_LABEL = 24
 const GROUP_WALK_DEPTH = 4
 const MIN_EXPOSED_PEERS = 2
 const SELECTION_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'Enter', ' ', 'Spacebar', 'PageUp', 'PageDown'])
+const PLUGIN_PANEL_ID = 'plugins'
 
 /** Map a DOM `MouseEvent.button` value to a logical navigation direction. */
 export function directionForButton(button, swap = false) {
@@ -291,6 +292,52 @@ export function createSidekeyRuntime(ctx, React, overrides = {}) {
       }
     }
     return mode
+  }
+
+  /**
+   * The built-in Plugins panel keeps its internal view (list, "more" list, a
+   * bundle/official item/row page, or a contributed tab's own page) in its own
+   * store. The page marks those views in the DOM, so the route carries the
+   * view separately from the header tabs, which only exist on list views.
+   */
+  function pluginPanelRoot() {
+    const root = doc.querySelector('[data-plugin-panel]')
+    return root && isVisible(root) ? root : undefined
+  }
+
+  /** Back crumb of a page a contributed Plugins tab draws itself (DetailTop). */
+  function pluginCrumb(root) {
+    for (const button of Array.from(root.querySelectorAll('button'))) {
+      if (!isVisible(button) || !button.hasAttribute('aria-label')) continue
+      const parent = button.parentElement
+      if (parent !== null && parent.tagName.toLowerCase() === 'div' && parent.hasAttribute('data-window-drag')) return button
+    }
+    return undefined
+  }
+
+  function readPluginView(panelId = activePanelId()) {
+    if (panelId !== PLUGIN_PANEL_ID) return undefined
+    const root = pluginPanelRoot()
+    if (!root) return { kind: 'list' }
+    const bundle = root.querySelector('[data-plugin-detail]')
+    if (bundle && isVisible(bundle)) {
+      const name = bundle.getAttribute('data-plugin-detail')
+      if (name) return { kind: 'bundle', name }
+    }
+    const item = root.querySelector('[data-plugin-item-detail]')
+    if (item && isVisible(item)) {
+      const id = item.getAttribute('data-plugin-item-detail')
+      if (id) return { kind: 'item', id }
+    }
+    const row = root.querySelector('[data-plugin-row-detail]')
+    if (row && isVisible(row)) {
+      const key = row.getAttribute('data-plugin-row-detail')
+      if (key) return { kind: 'row', key }
+    }
+    const more = root.querySelector('[data-plugin-group="more"]')
+    if (more && isVisible(more)) return { kind: 'more' }
+    if (pluginCrumb(root) !== undefined) return { kind: 'tabPage' }
+    return { kind: 'list' }
   }
 
   /**
@@ -597,6 +644,10 @@ export function createSidekeyRuntime(ctx, React, overrides = {}) {
     } else {
       route = { panelId }
       evaluatePendingClick(panelId)
+      if (panelId === PLUGIN_PANEL_ID) {
+        const view = readPluginView(panelId)
+        if (view !== undefined) route.pluginView = view
+      }
       const tabs = readPanelTabs(panelId)
       if (Object.keys(tabs).length > 0) route.tabs = tabs
     }
@@ -822,6 +873,114 @@ export function createSidekeyRuntime(ctx, React, overrides = {}) {
     return overrides.workspace ?? ctx.get?.('uiWorkspace')
   }
 
+  function getPluginNavigation() {
+    // Optional service: the manager exposes it only while the Plugins panel has access.
+    return overrides.pluginNavigation ?? ctx.get?.('pluginNavigation')
+  }
+
+  /** The "More" entry of the plugins list, the only list view that contains the more group. */
+  function pluginMoreTrigger() {
+    const root = pluginPanelRoot()
+    if (!root) return undefined
+    for (const section of Array.from(root.querySelectorAll('[data-plugin-group="extensions"]'))) {
+      if (!isVisible(section)) continue
+      for (const button of Array.from(section.querySelectorAll('button'))) {
+        if (!isVisible(button) || button.getAttribute('role') === 'switch') continue
+        const head = button.parentElement
+        if (head === null || head.parentElement !== section) continue
+        if (head.querySelector('h3') === null) continue
+        return button
+      }
+    }
+    return undefined
+  }
+
+  /** The configure control of one row on a bundle detail page, if the row renders one. */
+  function pluginRowControl(key) {
+    const hash = key.indexOf('#')
+    if (hash <= 0 || hash === key.length - 1) return undefined
+    const pkg = key.slice(0, hash)
+    const rowId = key.slice(hash + 1)
+    const root = pluginPanelRoot()
+    if (!root) return undefined
+    const detail = root.querySelector('[data-plugin-detail]')
+    if (!detail || !isVisible(detail) || detail.getAttribute('data-plugin-detail') !== pkg) return undefined
+    for (const item of Array.from(detail.querySelectorAll('li[data-plugin-row]'))) {
+      if (!isVisible(item)) continue
+      const marked = item.getAttribute('data-plugin-row')
+      let matches = marked === rowId || marked === key
+      if (!matches) {
+        matches = Array.from(item.querySelectorAll('code')).some((code) => normalizeLabel(code.textContent) === rowId)
+      }
+      if (!matches) {
+        matches = Array.from(item.querySelectorAll('button')).some((button) =>
+          button.getAttribute('role') !== 'switch' && normalizeLabel(button.textContent) === rowId)
+      }
+      if (!matches) continue
+      return Array.from(item.querySelectorAll('button')).find((button) =>
+        button.getAttribute('role') !== 'switch' && isVisible(button))
+    }
+    return undefined
+  }
+
+  function waitForPluginView(match, signal) {
+    return waitForValue(() => {
+      const live = readPluginView(PLUGIN_PANEL_ID)
+      return live !== undefined && match(live) ? true : undefined
+    }, signal, waitMs).then((value) => value === true)
+  }
+
+  /**
+   * Move the Plugins panel to a recorded internal view. List and "more" leave any
+   * detail through the manager's own `openList()` first, because header tabs are
+   * hidden inside details and the manager resets its tab to Installed there.
+   * The tabs pass that follows picks a contributed tab again when the target
+   * was on one.
+   */
+  async function restorePluginView(target, signal) {
+    const view = target ?? { kind: 'list' }
+    if (typeof view !== 'object') return false
+    const nav = getPluginNavigation()
+    if (view.kind === 'list') {
+      if (typeof nav?.openList !== 'function') return false
+      nav.openList()
+      return waitForPluginView((live) => live.kind === 'list', signal)
+    }
+    if (view.kind === 'more') {
+      if (typeof nav?.openList !== 'function') return false
+      nav.openList()
+      if (!(await waitForPluginView((live) => live.kind === 'list', signal))) return false
+      const trigger = await waitForValue(() => pluginMoreTrigger(), signal, waitMs)
+      if (!trigger) return false
+      trigger.click()
+      return waitForPluginView((live) => live.kind === 'more', signal)
+    }
+    if (view.kind === 'bundle') {
+      if (typeof view.name !== 'string' || view.name.length === 0 || typeof nav?.openBundle !== 'function') return false
+      nav.openBundle(view.name)
+      return waitForPluginView((live) => live.kind === 'bundle' && live.name === view.name, signal)
+    }
+    if (view.kind === 'item') {
+      if (typeof view.id !== 'string' || view.id.length === 0 || typeof nav?.openItem !== 'function') return false
+      nav.openItem(view.id)
+      return waitForPluginView((live) => live.kind === 'item' && live.id === view.id, signal)
+    }
+    if (view.kind === 'row') {
+      if (typeof view.key !== 'string' || typeof nav?.openBundle !== 'function') return false
+      const hash = view.key.indexOf('#')
+      if (hash <= 0 || hash === view.key.length - 1) return false
+      const pkg = view.key.slice(0, hash)
+      nav.openBundle(pkg)
+      if (!(await waitForPluginView((live) => live.kind === 'bundle' && live.name === pkg, signal))) return false
+      const control = await waitForValue(() => pluginRowControl(view.key), signal, waitMs)
+      if (!control) return false
+      control.click()
+      return waitForPluginView((live) => live.kind === 'row' && live.key === view.key, signal)
+    }
+    // A contributed tab's self-drawn page has no reachable opener here.
+    return false
+  }
+
   async function restoreRoute(route, options) {
     const sequence = ++state.restoreSeq
     state.replaying = true
@@ -880,6 +1039,10 @@ export function createSidekeyRuntime(ctx, React, overrides = {}) {
         }
         if (!(await pause(0, signal))) return false
         if (activePanelId() !== route.panelId) return false
+        if (route.panelId === PLUGIN_PANEL_ID) {
+          const restored = await restorePluginView(route.pluginView, signal)
+          if (!restored) return false
+        }
         for (const [key, label] of Object.entries(route.tabs ?? {})) {
           if (key === 'conversation.views') continue
           const restored = await restorePanelGroup(route.panelId, key, label, signal)

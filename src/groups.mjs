@@ -127,6 +127,7 @@ export function onMarker(getAttribute) {
 export function routesEquivalent(previous, next, isSkeletonUnique) {
   if (previous === undefined || next === undefined) return false
   if (previous.panelId !== next.panelId || previous.sessionId !== next.sessionId) return false
+  if (JSON.stringify(sortDeep(previous.pluginView ?? null)) !== JSON.stringify(sortDeep(next.pluginView ?? null))) return false
   const left = previous.tabs ?? {}
   const right = next.tabs ?? {}
   const keys = new Set([...Object.keys(left), ...Object.keys(right)])
