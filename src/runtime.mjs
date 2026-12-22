@@ -16,7 +16,7 @@ const MIN_EXPOSED_PEERS = 2
 const SELECTION_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'Enter', ' ', 'Spacebar', 'PageUp', 'PageDown'])
 const PLUGIN_PANEL_ID = 'plugins'
 const PAGE_HINT_ATTR = 'data-sidekey-page-hint'
-const HINT_HOLD_MS = 1600
+const HINT_HOLD_MS = 5000
 const HINT_FADE_MS = 260
 const HINT_STYLE = [
   'position:fixed',
