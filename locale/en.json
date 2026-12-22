@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Mouse side-key navigation",
-    "description": "Use the mouse Back and Forward side buttons to move through DSH pages, sessions (including an unsent new blank session), conversation views, tab rows inside installed plugin panels, and plugin details on the Plugins page. Each press moves one step; repeated presses step back in turn. A row that exposes no accessibility state is recorded after one click proves it switches selection. History stays in the current window and clears on reload or close. Physical side buttons must reach the page as DOM mouse events."
+    "description": "Use the mouse Back and Forward side buttons to move through DSH pages, sessions (including an unsent new blank session), conversation views, tab rows inside installed plugin panels, and plugin details on the Plugins page. Each press moves one step; repeated presses step back in turn, and a brief '当前页面：…' hint at the top of the window names the page reached by its workspace path and session, or by its feature area, tab, and detail title; it says 无法退回 or 无法前进 when that direction has no more history. A row that exposes no accessibility state is recorded after one click proves it switches selection. History stays in the current window and clears on reload or close. Physical side buttons must reach the page as DOM mouse events."
   }
 }

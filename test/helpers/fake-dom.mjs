@@ -39,6 +39,7 @@ export class FakeElement {
     this.onClick = null
     this.nodeType = 1
     this._children = []
+    this.style = {}
     for (const child of children) this.append(child)
   }
 
@@ -74,6 +75,11 @@ export class FakeElement {
   get hidden() { return Object.hasOwn(this.attrs, 'hidden') }
   get disabled() { return Object.hasOwn(this.attrs, 'disabled') }
   get textContent() { return this.text + this._children.map((child) => child.textContent).join('') }
+  set textContent(value) {
+    for (const child of this._children) child.adopt(null)
+    this._children = []
+    this.text = String(value ?? '')
+  }
   get attributes() { return Object.entries(this.attrs).map(([name, value]) => ({ name, value })) }
 
   getAttribute(name) { return Object.hasOwn(this.attrs, name) ? this.attrs[name] : null }
@@ -154,6 +160,8 @@ class FakeDocument {
     this.appClick?.(target)
     target.onClick?.()
   }
+
+  createElement(tag) { return new FakeElement(tag) }
 
   querySelector(selector) { return this.body.querySelector(selector) }
   querySelectorAll(selector) { return this.body.querySelectorAll(selector) }

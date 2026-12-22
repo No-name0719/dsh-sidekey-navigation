@@ -16,6 +16,7 @@ function embedModule(source) {
 
 const history = embedModule(await readFile(path.join(root, 'src/history.mjs'), 'utf8'))
 const groups = embedModule(await readFile(path.join(root, 'src/groups.mjs'), 'utf8'))
+const labels = embedModule(await readFile(path.join(root, 'src/labels.mjs'), 'utf8'))
 const runtime = embedModule(await readFile(path.join(root, 'src/runtime.mjs'), 'utf8'))
 const debugOverlay = process.env.SIDEKEY_DEBUG_OVERLAY === '1'
   ? await readFile(path.join(root, 'scripts/debug-overlay.snippet.js'), 'utf8')
@@ -30,6 +31,7 @@ const output = [
   `    const React = require('react');`,
   history,
   groups,
+  labels,
   runtime,
   debugOverlay,
   `    function SessionProbe({ sessionId, runtime }) {`,

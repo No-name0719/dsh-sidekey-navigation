@@ -2,6 +2,7 @@ import { NavigationHistory, HistoryNavigator, cloneRoute } from './history.mjs'
 import {
   signatureOf, outlierIndex, skeleton, matchLabel, onMarker, routesEquivalent, rowSignature,
 } from './groups.mjs'
+import { compactPath, formatPageHint, joinPageParts } from './labels.mjs'
 
 export const SIDEKEY_DEBUG_KEY = '__dshSidekeyHistory'
 const TABLIST_MARKER = 'data-sidekey-tablist'
@@ -14,6 +15,29 @@ const GROUP_WALK_DEPTH = 4
 const MIN_EXPOSED_PEERS = 2
 const SELECTION_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'Enter', ' ', 'Spacebar', 'PageUp', 'PageDown'])
 const PLUGIN_PANEL_ID = 'plugins'
+const PAGE_HINT_ATTR = 'data-sidekey-page-hint'
+const HINT_HOLD_MS = 1600
+const HINT_FADE_MS = 260
+const HINT_STYLE = [
+  'position:fixed',
+  'top:40px',
+  'left:50%',
+  'z-index:1300',
+  'transform:translateX(-50%)',
+  'max-width:min(680px, calc(100vw - 48px))',
+  'width:max-content',
+  'padding:10px 16px',
+  'border-radius:var(--dsw-radius-lg, 12px)',
+  'background:var(--dsw-alias-toast-bg, rgba(31, 41, 55, 0.94))',
+  'color:var(--dsw-alias-toast-label, #f8fafc)',
+  'font:13px/20px system-ui, sans-serif',
+  'text-align:center',
+  'word-break:break-word',
+  'box-shadow:var(--dsw-shadow-lv3, 0 6px 24px rgba(0, 0, 0, 0.25))',
+  'pointer-events:none',
+  'transition:opacity 240ms ease',
+  'opacity:1',
+].join(';')
 
 /** Map a DOM `MouseEvent.button` value to a logical navigation direction. */
 export function directionForButton(button, swap = false) {
@@ -47,6 +71,8 @@ export function createSidekeyRuntime(ctx, React, overrides = {}) {
   const waitMs = overrides.waitMs ?? 4000
   const surfaceSwap = overrides.swapButtons === true
   const markerGroupsEnabled = overrides.markerGroups !== false
+  const hintHoldMs = overrides.hintHoldMs ?? HINT_HOLD_MS
+  const hintFadeMs = overrides.hintFadeMs ?? HINT_FADE_MS
   const layout = overrides.layout ?? ctx.layout
   if (!win || !doc || !layout) throw new Error('sidekey-navigation: window, document, and ctx.layout are required')
 
@@ -79,6 +105,11 @@ export function createSidekeyRuntime(ctx, React, overrides = {}) {
     travelling: false,
     queuedSteps: 0,
     press: null,
+    hint: null,
+    hintSeq: 0,
+    hintHideTimer: null,
+    hintRemoveTimer: null,
+    lastHint: null,
   }
   const diagnostics = {
     startedAt: null,
@@ -358,6 +389,261 @@ export function createSidekeyRuntime(ctx, React, overrides = {}) {
     if (more && isVisible(more)) return { kind: 'more' }
     if (pluginCrumb(root) !== undefined) return { kind: 'tabPage' }
     return { kind: 'list' }
+  }
+
+  // ---- Transient "current page" hint -------------------------------------
+
+  function firstVisibleText(elements) {
+    for (const element of elements ?? []) {
+      if (!isVisible(element)) continue
+      const text = normalizeLabel(element.textContent)
+      if (text) return text
+    }
+    return undefined
+  }
+
+  /** Localized name of the active global panel: the sidebar row it marks as current. */
+  function currentPanelLabel(panelId) {
+    try {
+      for (const button of Array.from(doc.querySelectorAll('button[aria-current="page"]'))) {
+        if (button.getAttribute('role') === 'menuitem' || !isVisible(button)) continue
+        const label = normalizeLabel(button.getAttribute('aria-label')) || normalizeLabel(button.textContent)
+        if (label) return label
+      }
+    } catch {
+      // Fall through to a heading or the stable panel id.
+    }
+    const root = doc.querySelector('[data-global-panel]')
+    const heading = firstVisibleText(root ? [...root.querySelectorAll('h1'), ...root.querySelectorAll('h2')] : [])
+    if (heading) return heading
+    return panelId === PLUGIN_PANEL_ID ? '插件' : panelId
+  }
+
+  function panelHeadingExcept(root, excluded) {
+    if (!root) return undefined
+    for (const heading of [...root.querySelectorAll('h1'), ...root.querySelectorAll('h2')]) {
+      if (!isVisible(heading)) continue
+      const text = normalizeLabel(heading.textContent)
+      if (text && text !== excluded) return text
+    }
+    return undefined
+  }
+
+  function sessionSummary(sessionId) {
+    if (typeof sessionId !== 'string' || sessionId.length === 0) return undefined
+    try {
+      const sessions = overrides.sessions ?? ctx.get?.('sessions')
+      const snapshot = sessions?.list?.getSnapshot?.()
+      const summary = snapshot?.byId?.[sessionId]
+      return summary && typeof summary === 'object' ? summary : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  function workspaceForSession(sessionId, summary) {
+    try {
+      const workspaces = overrides.workspaces ?? ctx.get?.('workspaces')
+      const items = workspaces?.list?.getSnapshot?.()?.items
+      if (!Array.isArray(items)) return undefined
+      const member = items.find((item) => Array.isArray(item?.sessionIds) && item.sessionIds.includes(sessionId))
+      if (member) return member
+      const cwd = summary?.cwd
+      if (typeof cwd !== 'string' || cwd === '') return undefined
+      return items.find((item) => typeof item?.path === 'string' && item.path === cwd)
+    } catch {
+      return undefined
+    }
+  }
+
+  /**
+   * A Session page reads as "workspace path · Session title · current view".
+   * The durable title wins; an untitled Session that merely repeats the
+   * workspace folder is not shown twice, and an unsent Session reads 新会话.
+   */
+  function describeConversationPage() {
+    const sessionId = conversationSessionId()
+    const summary = sessionSummary(sessionId)
+    const workspace = workspaceForSession(sessionId, summary)
+    const path = compactPath(workspace?.path ?? summary?.cwd)
+    const lastSegment = path.slice(path.lastIndexOf('/') + 1)
+    const workspaceTitle = normalizeLabel(workspace?.title)
+    const parts = []
+    if (path) {
+      parts.push(path)
+      if (workspaceTitle && workspaceTitle !== lastSegment && workspaceTitle !== path
+        && !path.endsWith(`/${workspaceTitle}`)) parts.push(workspaceTitle)
+    } else if (workspaceTitle) {
+      parts.push(workspaceTitle)
+    }
+    const durableTitle = normalizeLabel(summary?.title)
+    const displayTitle = normalizeLabel(summary?.displayTitle)
+    if (summary?.blank === true) parts.push('新会话')
+    else if (durableTitle) parts.push(durableTitle)
+    else if (displayTitle && displayTitle !== lastSegment && displayTitle !== workspaceTitle) parts.push(displayTitle)
+    const tablist = conversationTablist()
+    const visibleView = tablist && isVisible(tablist) ? selectedLabel(tablist) : undefined
+    const view = visibleView ?? (state.viewSession === sessionId ? state.activeView : undefined)
+    if (view) parts.push(view)
+    return joinPageParts(parts) || '对话'
+  }
+
+  /**
+   * The Plugins area is named from its own visible chrome: the selected
+   * Installed/contributed tab, the More list heading, a detail page's title,
+   * or a contributed tab page's crumb.
+   */
+  function describePluginPage() {
+    const area = currentPanelLabel(PLUGIN_PANEL_ID)
+    const root = pluginPanelRoot()
+    const view = root ? readPluginView(PLUGIN_PANEL_ID) : { kind: 'list' }
+    if (view?.kind === 'more') {
+      const heading = firstVisibleText(root ? root.querySelectorAll('h1') : [])
+      return joinPageParts(area, heading || '更多')
+    }
+    if (view?.kind === 'bundle' || view?.kind === 'item' || view?.kind === 'row') {
+      const selector = view.kind === 'bundle' ? '[data-plugin-detail]'
+        : view.kind === 'item' ? '[data-plugin-item-detail]' : '[data-plugin-row-detail]'
+      const detail = root ? root.querySelector(selector) : null
+      const heading = detail ? firstVisibleText(detail.querySelectorAll('h3')) : undefined
+      const hash = view.kind === 'row' && typeof view.key === 'string' ? view.key.indexOf('#') : -1
+      const fallback = view.kind === 'bundle' ? view.name
+        : view.kind === 'item' ? view.id : (hash >= 0 ? view.key.slice(hash + 1) : undefined)
+      return joinPageParts(area, '插件详情页', heading || fallback)
+    }
+    if (view?.kind === 'tabPage') {
+      const crumb = pluginCrumb(root)
+      const label = crumb ? normalizeLabel(crumb.textContent) || normalizeLabel(crumb.getAttribute('aria-label')) : undefined
+      return joinPageParts(area, label || '标签页')
+    }
+    let tab
+    if (root) {
+      for (const candidate of Array.from(root.querySelectorAll('[role="tab"]'))) {
+        if (!isVisible(candidate) || candidate.getAttribute('aria-selected') !== 'true') continue
+        tab = normalizeLabel(candidate.textContent)
+        if (tab) break
+      }
+    }
+    return joinPageParts(area, tab)
+  }
+
+  /** Other global panels read as their area name plus the selected tab rows or heading. */
+  function describePanelPage(panelId) {
+    const area = currentPanelLabel(panelId)
+    let tabs = []
+    try {
+      tabs = Object.values(readPanelTabs(panelId)).filter((label) => typeof label === 'string' && label !== '')
+    } catch {
+      // A panel mid-transition still has a usable area name.
+    }
+    if (tabs.length > 0) return joinPageParts(area, tabs)
+    return joinPageParts(area, panelHeadingExcept(doc.querySelector('[data-global-panel]'), area))
+  }
+
+  function describeCurrentPage() {
+    let panelId
+    try {
+      panelId = activePanelId()
+      if (panelId === 'conversation') return describeConversationPage()
+      if (panelId === PLUGIN_PANEL_ID) return describePluginPage()
+      return describePanelPage(panelId)
+    } catch (error) {
+      rememberError(error)
+      return panelId === 'conversation' ? '对话' : (panelId ?? '当前面板')
+    }
+  }
+
+  function removePageHint() {
+    if (state.hintHideTimer !== null) {
+      clearTimeoutFn(state.hintHideTimer)
+      state.hintHideTimer = null
+    }
+    if (state.hintRemoveTimer !== null) {
+      clearTimeoutFn(state.hintRemoveTimer)
+      state.hintRemoveTimer = null
+    }
+    const element = state.hint
+    state.hint = null
+    if (!element) return
+    try {
+      element.remove?.()
+    } catch {
+      // The page may have removed the hint already.
+    }
+  }
+
+  /**
+   * Show or refresh the top-center page hint. It lives on document.body and
+   * carries data-sidekey-ignore, so it is neither a tab row nor a recorded
+   * location. A minimal document without createElement simply gets no visual
+   * hint; navigation itself is never affected.
+   */
+  function showPageHint(text) {
+    if (typeof text !== 'string' || text === '' || state.disposed) return
+    state.lastHint = text
+    if (typeof doc.createElement !== 'function' || !doc.body) return
+    try {
+      let element = state.hint
+      if (element && element.isConnected === false) {
+        try {
+          element.remove?.()
+        } catch {
+          // Detached already.
+        }
+        element = null
+        state.hint = null
+      }
+      if (!element) {
+        const body = doc.body
+        const append = typeof body.append === 'function'
+          ? (child) => body.append(child)
+          : typeof body.appendChild === 'function' ? (child) => body.appendChild(child) : null
+        if (append === null) return
+        element = doc.createElement('div')
+        element.setAttribute(PAGE_HINT_ATTR, '')
+        element.setAttribute('data-sidekey-ignore', '')
+        element.setAttribute('role', 'status')
+        element.setAttribute('aria-live', 'polite')
+        if (element.style) element.style.cssText = HINT_STYLE
+        append(element)
+        state.hint = element
+      }
+      element.textContent = text
+      if (element.style) element.style.opacity = '1'
+      if (state.hintHideTimer !== null) clearTimeoutFn(state.hintHideTimer)
+      if (state.hintRemoveTimer !== null) clearTimeoutFn(state.hintRemoveTimer)
+      state.hintHideTimer = null
+      state.hintRemoveTimer = null
+      const seq = ++state.hintSeq
+      state.hintHideTimer = setTimeoutFn(() => {
+        state.hintHideTimer = null
+        if (state.hintSeq !== seq || state.hint !== element) return
+        try {
+          if (element.style) element.style.opacity = '0'
+        } catch {
+          // Removal still proceeds without a style handle.
+        }
+        state.hintRemoveTimer = setTimeoutFn(() => {
+          state.hintRemoveTimer = null
+          if (state.hintSeq !== seq || state.hint !== element) return
+          state.hint = null
+          try {
+            element.remove?.()
+          } catch {
+            // Already detached.
+          }
+        }, hintFadeMs)
+      }, hintHoldMs)
+    } catch (error) {
+      rememberError(error)
+    }
+  }
+
+  function announceNavigation(direction, result) {
+    if (state.disposed) return
+    const text = formatPageHint(describeCurrentPage(), direction, result)
+    if (text === undefined) return
+    showPageHint(text)
   }
 
   /**
@@ -1133,6 +1419,7 @@ export function createSidekeyRuntime(ctx, React, overrides = {}) {
           time: now(),
         }
         if (result.error) rememberError(result.error)
+        announceNavigation(direction === -1 ? 'back' : 'forward', result)
         if (result.moved !== true && state.queuedSteps === direction) {
           // Nowhere further in that direction; repeating it would do nothing.
           state.queuedSteps = 0
@@ -1176,6 +1463,7 @@ export function createSidekeyRuntime(ctx, React, overrides = {}) {
     if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation()
     if (isBlockedByModal()) {
       noteIgnored('modal', event, null)
+      announceNavigation(direction, { moved: false, reason: 'modal' })
       return
     }
 
@@ -1353,6 +1641,7 @@ export function createSidekeyRuntime(ctx, React, overrides = {}) {
       lastComputed: state.lastComputed ? cloneRoute(state.lastComputed) : null,
       sessionId: conversationSessionId() ?? null,
       activeView: state.activeView ?? null,
+      lastHint: state.lastHint,
       surfaces: [...surfaces.keys()],
       diagnostics: {
         ...diagnostics,
@@ -1515,6 +1804,7 @@ export function createSidekeyRuntime(ctx, React, overrides = {}) {
     state.dirty = false
     if (state.probeAbort) state.probeAbort.abort()
     navigator.cancel()
+    removePageHint()
     try {
       state.stopObserver?.()
     } catch {

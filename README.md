@@ -40,6 +40,7 @@ dsh plugin --profile desktop add github:No-name0719/dsh-sidekey-navigation
 ## 功能
 
 - 鼠标侧键后退（DOM `button === 3`）和前进（DOM `button === 4`）。
+- 每次前进或后退都会在窗口顶部短暂弹出“当前页面：…”提示，说明现在看到的是哪一页：会话页显示“工作区路径 · 会话名 · 当前视图”（空白会话显示“新会话”，没有自定义标题的工作区不重复名称）；功能区显示“插件 · 已安装”“插件 · 插件详情页 · 名字”“插件 · 实验性插件”等，标签、详情标题和面包屑都取当前界面的实际文字。已经到历史尽头或目标无法恢复时，会加上“（无法退回）”或“（无法前进）”；阻塞式对话框拦住侧键时也会给出同样的反馈。提示约 1.6 秒后淡出，不接收点击，也不进入历史。
 - 左侧功能区的主面板之间前进、后退，包括插件提供的主面板。
 - Plugins 页里的“更多”列表、组合包详情、官方插件详情和组件行配置页各算一个位置：从列表点进具体插件后，按后退回到原来的列表（包括“更多”和贡献标签里的列表），按前进重新打开该详情。
 - 在会话之间前进、后退，并恢复该会话当时选中的会话视图；包括新建后还没有发送消息的空白会话，切到其他会话或面板后按后退会回到这个空白会话和它未发送的草稿。
@@ -78,6 +79,8 @@ window.__dshSidekeyHistory.dispatchButton('back') // 在页面 body 派发可取
 window.__dshSidekeyHistory.probeControl('今天')  // 按钮文字：按在这个控件上会命中什么、是否被遮挡或在嵌入内容里
 ```
 
+`snapshot().lastHint` 是最近一次弹出的页面提示文字（还没弹过时为 `null`）。
+
 `snapshot().diagnostics` 里：
 
 - `inputEvents`：最近到达页面的 `pointerup`、`mouseup`、`auxclick`。
@@ -99,6 +102,7 @@ window.__dshSidekeyHistory.probeControl('今天')  // 按钮文字：按在这�
 - 标签适配依赖 DSH `0.3.0-rc.2` 的 `role="tab"`、`aria-selected`、`[data-conversation-tabs]`、`[data-global-panel]` 与菜单 `aria-current="page"`，在 `0.3.0-rc.4` 上重新验证过标签行读取。Plugins 页详情适配依赖 `0.3.0-rc.4` 的 `[data-plugin-panel]`、`[data-plugin-detail]`、`[data-plugin-item-detail]`、`[data-plugin-row-detail]`、`[data-plugin-group="more"]`、`[data-plugin-rows]` 与 `pluginNavigation` 服务（`openList`、`openBundle`、`openItem`）；升版后需要重新验证。
 - 不记录滚动、搜索词、计数、草稿文字、弹窗、主题/语言、消息流或重命名。筛选行如果本身就是一行可选项（例如分类胶囊），会按标签行记录。
 - 空白会话的头部不会挂载会话探针，因此会话身份改读主对话内容根上的 `data-conversation-session`；切换到空白会话或发送第一条消息时会话视图栏出现或消失都按同一位置处理，升版后需要重新确认这个属性仍然存在。
+- 页面提示的文字来自当前界面的实际文字：侧栏当前功能区按钮的 `aria-current="page"` 与 `aria-label`、Plugins 页的标签/标题/面包屑、会话服务（`sessions`）和 Workspace 服务（`workspaces`）里的标题与路径。服务或结构读不到时退回面板名或包名，不影响导航本身；流程结束后新出现的提示元素带 `data-sidekey-page-hint` 和 `data-sidekey-ignore`，挂在 `document.body` 上，不是标签行也不会被记录。
 
 ## 可选 surface 接口
 
