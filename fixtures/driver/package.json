@@ -1,0 +1,24 @@
+{
+  "name": "@local/dsh-sidekey-test-driver",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Temporary local-only driver used to verify side-key navigation inside DSH Desktop.",
+  "type": "module",
+  "engines": {
+    "dsh": "^0.3.0-rc.2"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": []
+    }
+  }
+}

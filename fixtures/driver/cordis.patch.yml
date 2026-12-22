@@ -1,0 +1,4 @@
+- insert:
+    - id: sidekey-test-driver
+      name: '@local/dsh-sidekey-test-driver'
+      config: {}
