@@ -1,16 +1,41 @@
 # 鼠标侧键导航
 
-`@local/dsh-sidekey-navigation` 是一个纯第三方 DSH Client 插件，为 Windows DSH Desktop 提供类似浏览器的页面前进、后退。
+`@local/dsh-sidekey-navigation` 是一个 DSH Client 插件，为 **Windows 版 DSH Desktop** 提供类似浏览器的鼠标侧键前进、后退。
 
 > Window-local Back/Forward navigation for DSH Desktop using the standard mouse side buttons.
 
 代码仓库：<https://github.com/No-name0719/dsh-sidekey-navigation>
 
+## 兼容性
+
+- **仅测试 Windows 版 DSH Desktop**：在 DSH `0.3.0-rc.4` 上验证。浏览器/Web 版未测试，其他操作系统也未验证，不保证可用。
+- `package.json` 的 `engines.dsh` 为 `^0.3.0-rc.2`，不满足该范围的 DSH 版本会拒绝加载。
+- 物理侧键必须由桌面端作为页面 DOM 鼠标事件送达；具体边界见[边界与限制](#边界与限制)。
+
 ## 安装
 
-- 在 DSH 的插件安装入口填入 `github:No-name0719/dsh-sidekey-navigation`，安装后启用并刷新页面。
-- 或使用命令行：`dsh plugin --profile <profile> add github:No-name0719/dsh-sidekey-navigation`。`dsh web` 的 profile 是 `web`，DSH Desktop 通常是 `desktop`。
-- 不需要 API Key 或额外配置，不读写文件，不连接外部服务。插件在内存中记录当前窗口的导航历史，刷新、关闭或重载插件后清空。卸载插件即可移除它。
+### 方式一：在 DSH Desktop 内安装（推荐）
+
+1. 打开 DSH Desktop，在左侧栏进入 **插件（Plugins）**。
+2. 点击右上角的 **添加插件（Add plugin）**。
+3. 在输入框填写 GitHub 源 `github:No-name0719/dsh-sidekey-navigation`，点击 **安装**。
+4. 安装完成后点击 **立即启用**，按界面提示刷新页面或重启 DSH Desktop；若界面还没有出现效果，完全退出后重新打开 DSH Desktop。
+
+> 插件尚未发布到 npm，请填写带 `github:` 前缀的完整源，而不是包名 `@local/dsh-sidekey-navigation`。
+
+### 方式二：命令行安装（仅桌面 profile，可选）
+
+```powershell
+dsh plugin --profile desktop add github:No-name0719/dsh-sidekey-navigation
+```
+
+安装后按界面提示刷新页面或完全退出并重新打开 DSH Desktop，再到 **插件** 页确认插件已启用。DSH Desktop 的 profile 由客户端管理；不确定 profile 名或应用内安装已经可用时，优先使用方式一。
+
+### 安装说明
+
+- 不需要 API Key、登录或额外配置，不读写文件，不连接外部服务。
+- 导航历史只保存在当前窗口内存中，刷新、关闭或重载插件后清空；卸载插件即可移除。
+- 想确认侧键事件是否到达页面：启用后按一次鼠标前进/后退键，再在开发者工具控制台执行 `window.__dshSidekeyHistory.snapshot()`，查看 `diagnostics.inputEvents`（详见[使用与诊断](#使用与诊断)）。
 
 ## 功能
 
