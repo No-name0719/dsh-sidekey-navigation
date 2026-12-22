@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-sidekey-navigation",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Window-local back/forward navigation for DSH Desktop using standard mouse side buttons.",
   "type": "module",
   "license": "MIT",
