@@ -6,6 +6,14 @@
 
 代码仓库：<https://github.com/No-name0719/dsh-sidekey-navigation>
 
+## 收录状态
+
+已收录到 [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 社区目录（分类 `ui`）；dsh-market 从该目录同步插件信息：
+
+- 目录条目：[No-name0719__dsh-sidekey-navigation.yml](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/blob/main/data/plugins/No-name0719__dsh-sidekey-navigation.yml)
+- 收录 PR：[awesome-dsh-plugin#25767](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25767)
+- 目录详情页：[No-name0719/dsh-sidekey-navigation](https://awesome-dsh-plugin.com/p/No-name0719/dsh-sidekey-navigation/)
+
 ## 兼容性
 
 - **仅测试 Windows 版 DSH Desktop**：在 DSH `0.3.0-rc.4` 上验证。浏览器/Web 版未测试，其他操作系统也未验证，不保证可用。
@@ -14,7 +22,15 @@
 
 ## 安装
 
-### 方式一：在 DSH Desktop 内安装（推荐）
+### 方式一：通过 dsh-market 安装（推荐）
+
+1. 在 DSH Desktop 中打开已安装的 **dsh-market**（「插件」页里的插件市场）。
+2. 搜索 `sidekey`、`鼠标侧键导航` 或 `No-name0719/dsh-sidekey-navigation`，打开条目点击安装，完成后启用。
+3. 按界面提示刷新页面或重启 DSH Desktop。
+
+> 插件尚未发布到 npm，dsh-market 安装时仍使用本仓库的 GitHub 源。若市场索引尚未刷新到该条目，可使用方式二直接安装。
+
+### 方式二：在 DSH Desktop 内直接填写 GitHub 源
 
 1. 打开 DSH Desktop，在左侧栏进入 **插件（Plugins）**。
 2. 点击右上角的 **添加插件（Add plugin）**。
@@ -23,7 +39,7 @@
 
 > 插件尚未发布到 npm，请填写带 `github:` 前缀的完整源，而不是包名 `@local/dsh-sidekey-navigation`。
 
-### 方式二：命令行安装（仅桌面 profile，可选）
+### 方式三：命令行安装（仅桌面 profile，可选）
 
 ```powershell
 dsh plugin --profile desktop add github:No-name0719/dsh-sidekey-navigation
@@ -137,6 +153,6 @@ node --test test/*.test.mjs
 
 本机验证用的界面不随正式包发布：设置 `$env:SIDEKEY_DEBUG_OVERLAY='1'` 后构建，会在右下角加一个诊断面板（显示历史和识别结果，并提供慢速三连事件、连按两次等测试按钮，`Alt+1`/`Alt+2` 后退/前进，`Alt+3`/`Alt+4` 模拟一次按压/连按）。验证完去掉该变量重新构建并重载插件。`fixtures/driver` 是更早的临时驱动和第三方多标签面板，安装时会受 profile 里其他插件的版本检查影响，不属于正式包资源。
 
-收录投稿走 [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin)（dsh-market 的插件目录来源）：`node scripts/submit-to-awesome-dsh-plugin.mjs --check` 只读检查前置条件，`--prepare` 准备 fork 分支但不提 PR，不带参数时在仓库创建满 1 天后提交 PR。
+本插件已收录到 [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin)（dsh-market 的插件目录来源），当前状态见[收录状态](#收录状态)。`scripts/submit-to-awesome-dsh-plugin.mjs` 是投稿时使用的幂等辅助脚本；已收录后再次运行只会报告已收录，不会重复提交 PR。
 
 详情页直接使用本 README 与 `meta.description`，不附带预览图。
